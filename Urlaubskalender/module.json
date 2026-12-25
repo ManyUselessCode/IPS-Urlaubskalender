@@ -1,0 +1,11 @@
+{
+  "id": "{58FF2D3C-68B8-413D-9A0F-8D47A88376A2}",
+  "name": "Urlaubskalender",
+  "type": 3,
+  "vendor": "",
+  "aliases": ["Urlaub", "Ferienkalender"],
+  "parentRequirements": [],
+  "childRequirements": [],
+  "implemented": [],
+  "prefix": "URLAUB"
+}

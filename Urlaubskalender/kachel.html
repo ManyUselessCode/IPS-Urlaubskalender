@@ -1,0 +1,182 @@
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --zuhause: #2e9e5b; --verreist: #2f7fd1; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body { color: var(--content-color, inherit); font-size: 15px; overflow-y: auto; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
+  button:focus-visible { outline: 2px solid var(--accent-color, #2f7fd1); outline-offset: 1px; }
+  #kalender { padding: 8px 12px 12px; max-width: 520px; margin: 0 auto; }
+  #kopf { display: flex; align-items: center; justify-content: space-between; }
+  #kopf button { width: 44px; height: 44px; font-size: 24px; }
+  #monat { font-weight: 600; flex: 1; width: auto !important; font-size: 16px !important; }
+  .raster { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 3px; text-align: center; }
+  .raster span { font-size: 12px; opacity: .65; padding: 2px 0; }
+  .tag { height: 42px; border-radius: 0; position: relative; }
+  .tag.fremd { opacity: .35; }
+  .tag.we { font-weight: 300; }
+  .tag.a1 { background: var(--zuhause); color: #fff; }
+  .tag.a2 { background: var(--verreist); color: #fff; }
+  .tag.wahl { background: var(--accent-color, #e08a00); color: #fff; }
+  .tag.erst { border-top-left-radius: 21px; border-bottom-left-radius: 21px; }
+  .tag.letzt { border-top-right-radius: 21px; border-bottom-right-radius: 21px; }
+  .tag.heute { font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+  #leiste { min-height: 92px; padding: 10px 0 4px; text-align: center; }
+  #text { min-height: 22px; }
+  #text.fehler { font-weight: 600; }
+  #knoepfe { display: flex; gap: 8px; justify-content: center; margin-top: 8px; flex-wrap: wrap; }
+  #knoepfe button { min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid currentColor; }
+  #knoepfe .k1 { background: var(--zuhause); border-color: var(--zuhause); color: #fff; }
+  #knoepfe .k2 { background: var(--verreist); border-color: var(--verreist); color: #fff; }
+  #knoepfe .weg { background: #c0392b; border-color: #c0392b; color: #fff; }
+  #liste button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; text-align: left; }
+  #liste i { width: 12px; height: 12px; border-radius: 6px; flex: none; }
+  #kurz { display: none; height: 100%; padding: 12px; align-content: center; text-align: center; }
+  #kurz b { display: block; margin-bottom: 4px; }
+  /* kleine Kachel: nur die Übersicht, der Kalender kommt in der großen Ansicht */
+  @media (max-height: 300px) { #kalender { display: none; } #kurz { display: grid; } }
+</style>
+<div id="kurz"><div><b id="kurzHeute"></b><span id="kurzNaechster"></span></div></div>
+<div id="kalender">
+  <div id="kopf">
+    <button id="zurueck" aria-label="Voriger Monat">‹</button>
+    <button id="monat" title="Zum heutigen Tag"></button>
+    <button id="vor" aria-label="Nächster Monat">›</button>
+  </div>
+  <div class="raster"><span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span></div>
+  <div class="raster" id="tage"></div>
+  <div id="leiste"><div id="text" role="status"></div><div id="knoepfe"></div></div>
+  <div id="liste"></div>
+</div>
+<script>
+  const ARTEN = { 1: 'Zu Hause', 2: 'Verreist' };
+  const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+  const $ = (id) => document.getElementById(id);
+  let daten = { heute: '', urlaube: [] };
+  let jahr = 0, monat = 0;     // angezeigter Monat, Monat 0 bis 11
+  let von = null, bis = null;  // laufende Auswahl
+  let offen = null;            // angetippter Urlaub (id)
+  let sicher = false;          // Löschen einmal angetippt
+  let fehler = '';
+
+  // Tage bleiben Text (JJJJ-MM-TT), gerechnet wird in UTC, damit die Zeitumstellung nichts verschiebt
+  const alsText = (d) => d.toISOString().slice(0, 10);
+  const alsDatum = (t) => new Date(t + 'T00:00:00Z');
+  const lang = (t) => t.slice(8) + '.' + t.slice(5, 7) + '.' + t.slice(0, 4);
+  const spanne = (a, b) => a === b ? lang(a) : lang(a) + ' bis ' + lang(b);
+  const dauer = (a, b) => { const n = Math.round((alsDatum(b) - alsDatum(a)) / 864e5) + 1; return n + (n === 1 ? ' Tag' : ' Tage'); };
+  const am = (t) => daten.urlaube.find((u) => u.von <= t && t <= u.bis);
+
+  function neu(tag, klasse, text) {
+    const e = document.createElement(tag);
+    if (klasse) e.className = klasse;
+    if (text) e.textContent = text;
+    return e;
+  }
+
+  function auswahlLeeren() { von = bis = offen = null; sicher = false; fehler = ''; }
+
+  function tippe(t) {
+    fehler = ''; sicher = false;
+    if (von && !bis) {
+      if (t < von) { bis = von; von = t; } else { bis = t; }
+    } else if (am(t)) {
+      auswahlLeeren(); offen = am(t).id;
+    } else {
+      auswahlLeeren(); von = t;
+    }
+    male();
+  }
+
+  function knopf(text, klasse, tut) {
+    const k = neu('button', klasse, text);
+    k.onclick = tut;
+    $('knoepfe').append(k);
+  }
+
+  function eintragen(art) {
+    const wert = JSON.stringify({ von: von, bis: bis || von, art: art });
+    auswahlLeeren(); male();
+    requestAction('Eintragen', wert);
+  }
+
+  function male() {
+    $('monat').textContent = MONATE[monat] + ' ' + jahr;
+    const erster = new Date(Date.UTC(jahr, monat, 1));
+    const start = new Date(erster); start.setUTCDate(1 - (erster.getUTCDay() + 6) % 7);
+    const letzter = new Date(Date.UTC(jahr, monat + 1, 0));
+    const felder = Math.ceil(((letzter - start) / 864e5 + 1) / 7) * 7;
+    $('tage').replaceChildren();
+    for (let i = 0; i < felder; i++) {
+      const d = new Date(start); d.setUTCDate(d.getUTCDate() + i);
+      const t = alsText(d), u = am(t), gewaehlt = von && t >= von && t <= (bis || von);
+      const k = neu('button', 'tag', String(d.getUTCDate()));
+      if (d.getUTCMonth() !== monat) k.classList.add('fremd');
+      if (i % 7 > 4) k.classList.add('we');
+      if (t === daten.heute) k.classList.add('heute');
+      if (gewaehlt) k.classList.add('wahl'); else if (u) k.classList.add('a' + u.art);
+      if (gewaehlt || u) {
+        if (t === (gewaehlt ? von : u.von) || i % 7 === 0) k.classList.add('erst');
+        if (t === (gewaehlt ? bis || von : u.bis) || i % 7 === 6) k.classList.add('letzt');
+      }
+      k.setAttribute('aria-label', lang(t) + (u ? ', ' + ARTEN[u.art] : ''));
+      k.onclick = () => tippe(t);
+      $('tage').append(k);
+    }
+
+    $('knoepfe').replaceChildren();
+    $('text').className = fehler ? 'fehler' : '';
+    const u = daten.urlaube.find((x) => x.id === offen);
+    if (fehler) {
+      $('text').textContent = fehler;
+    } else if (von) {
+      $('text').textContent = bis ? spanne(von, bis) + ' (' + dauer(von, bis) + ')' : lang(von) + ' – letzten Tag antippen';
+      if (!bis) {
+        knopf('Nur dieser Tag', '', () => { bis = von; male(); });
+      } else {
+        knopf('Zu Hause', 'k1', () => eintragen(1));
+        knopf('Verreist', 'k2', () => eintragen(2));
+      }
+      knopf('Abbrechen', '', () => { auswahlLeeren(); male(); });
+    } else if (u) {
+      $('text').textContent = ARTEN[u.art] + ': ' + spanne(u.von, u.bis) + ' (' + dauer(u.von, u.bis) + ')';
+      knopf(sicher ? 'Wirklich löschen' : 'Löschen', sicher ? 'weg' : '', () => {
+        if (!sicher) { sicher = true; male(); return; }
+        const id = u.id; auswahlLeeren(); male();
+        requestAction('Loeschen', JSON.stringify({ id: id }));
+      });
+      knopf('Schließen', '', () => { auswahlLeeren(); male(); });
+    } else {
+      $('text').textContent = 'Ersten Urlaubstag antippen';
+    }
+
+    const kommend = daten.urlaube.filter((x) => x.bis >= daten.heute);
+    $('liste').replaceChildren(...kommend.map((x) => {
+      const zeile = neu('button'), punkt = neu('i');
+      punkt.style.background = x.art === 1 ? 'var(--zuhause)' : 'var(--verreist)';
+      zeile.append(punkt, neu('span', '', spanne(x.von, x.bis) + ', ' + ARTEN[x.art]));
+      zeile.onclick = () => { auswahlLeeren(); offen = x.id; springe(x.von); };
+      return zeile;
+    }));
+
+    const jetzt = am(daten.heute), naechster = kommend.find((x) => x.von > daten.heute);
+    $('kurzHeute').textContent = jetzt ? 'Urlaub bis ' + lang(jetzt.bis) + ' (' + ARTEN[jetzt.art] + ')' : 'Heute kein Urlaub';
+    $('kurzNaechster').textContent = naechster ? 'Nächster: ' + spanne(naechster.von, naechster.bis) : 'Kein weiterer Urlaub eingetragen';
+  }
+
+  function springe(t) { jahr = +t.slice(0, 4); monat = +t.slice(5, 7) - 1; male(); }
+  function blaettere(n) { const d = new Date(Date.UTC(jahr, monat + n, 1)); jahr = d.getUTCFullYear(); monat = d.getUTCMonth(); male(); }
+
+  function zeige(neueDaten) {
+    const zuerst = !daten.heute;
+    daten = neueDaten;
+    fehler = neueDaten.fehler || '';
+    if (zuerst) springe(daten.heute); else male();
+  }
+  // Nachrichten des Moduls (UpdateVisualizationValue)
+  function handleMessage(nachricht) { zeige(JSON.parse(nachricht)); }
+
+  $('zurueck').onclick = () => blaettere(-1);
+  $('vor').onclick = () => blaettere(1);
+  $('monat').onclick = () => springe(daten.heute);
+</script>

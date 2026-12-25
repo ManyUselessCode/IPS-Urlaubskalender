@@ -1,0 +1,10 @@
+{
+  "elements": [
+    {
+      "type": "Label",
+      "caption": "Urlaub wird in der Kachel dieser Instanz eingetragen. Andere Funktionen lesen die Variablen „Urlaub heute“ und „Art heute“ oder rufen URLAUB_Art(ID, Zeitpunkt) auf."
+    }
+  ],
+  "actions": [],
+  "status": []
+}
