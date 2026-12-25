@@ -36,10 +36,17 @@
   .bild.a1 { color: var(--zuhause); }
   .bild.a2 { color: var(--verreist); }
   #knoepfe .bild { margin-right: 6px; color: inherit; }
-  #kurz { display: none; width: 100%; height: 100%; padding: 12px; align-items: center; justify-content: center; gap: 16px; text-align: left; }
+  #kurz { display: none; width: 100%; height: 100%; padding: 32px 12px 8px; align-items: center; justify-content: center; gap: 16px; text-align: left; }
   #kurz .bild { font-size: 34px; }
   #kurz b { display: block; margin-bottom: 4px; font-size: 17px; }
   #kurz span { display: block; }
+  /* sehr kleine Kachel: alles eine Nummer kleiner */
+  @media (max-width: 260px), (max-height: 160px) {
+    #kurz { gap: 8px; }
+    #kurz .bild { font-size: 24px; }
+    #kurz b { font-size: 13px; margin-bottom: 0; }
+    #kurz span { font-size: 11px; line-height: 1.3; }
+  }
   /* kleine Kachel: nur die Übersicht, der Kalender kommt in der großen Ansicht */
   @media (max-height: 300px) { #kalender { display: none; } #kurz { display: flex; } }
 </style>
