@@ -40,17 +40,21 @@
   #kurz .bild { font-size: 34px; }
   #kurz b { display: block; margin-bottom: 4px; font-size: 17px; }
   #kurz span { display: block; }
-  /* sehr kleine Kachel: alles eine Nummer kleiner */
-  @media (max-width: 260px), (max-height: 160px) {
-    #kurz { gap: 8px; }
-    #kurz .bild { font-size: 24px; }
-    #kurz b { font-size: 13px; margin-bottom: 0; }
-    #kurz span { font-size: 11px; line-height: 1.3; }
+  /* schmale, quadratische Kachel: Icon oben, darunter kurz der Stand, alles wächst mit der Kachel */
+  #kurz .mini { display: none; }
+  @media (max-width: 300px) {
+    #kurz { flex-direction: column; gap: 4vmin; padding: 32px 6px 6px; text-align: center; }
+    #kurz .breit { display: none; }
+    #kurz .mini { display: block; }
+    #kurz .bild { font-size: 27vmin; }
+    #kurz b { font-size: clamp(11px, 8.5vmin, 20px); line-height: 1.2; margin: 0; }
+    #kurz span span { font-size: clamp(10px, 7.5vmin, 17px); line-height: 1.3; }
+    #kurz #kurzBild, #kurz #kurzBild span { font-size: 27vmin; line-height: 1; }
   }
   /* kleine Kachel: nur die Übersicht, der Kalender kommt in der großen Ansicht */
   @media (max-height: 300px) { #kalender { display: none; } #kurz { display: flex; } }
 </style>
-<button id="kurz" aria-label="Urlaubskalender öffnen"><span id="kurzBild"></span><span><b id="kurzHeute"></b><span id="kurzNaechster"></span></span></button>
+<button id="kurz" aria-label="Urlaubskalender öffnen"><span id="kurzBild"></span><span><b id="kurzHeute" class="breit"></b><span id="kurzNaechster" class="breit"></span><b id="miniHeute" class="mini"></b><span id="miniDann" class="mini"></span></span></button>
 <div id="kalender">
   <div id="kopf">
     <button id="zurueck" aria-label="Voriger Monat">‹</button>
@@ -78,6 +82,7 @@
   const alsText = (d) => d.toISOString().slice(0, 10);
   const alsDatum = (t) => new Date(t + 'T00:00:00Z');
   const lang = (t) => t.slice(8) + '.' + t.slice(5, 7) + '.' + t.slice(0, 4);
+  const kurz = (t) => t.slice(8) + '.' + t.slice(5, 7) + '.';
   const spanne = (a, b) => a === b ? lang(a) : lang(a) + ' bis ' + lang(b);
   const dauer = (a, b) => { const n = Math.round((alsDatum(b) - alsDatum(a)) / 864e5) + 1; return n + (n === 1 ? ' Tag' : ' Tage'); };
   const am = (t) => daten.urlaube.find((u) => u.von <= t && t <= u.bis);
@@ -185,6 +190,8 @@
     $('kurzBild').replaceChildren(bild(jetzt ? jetzt.art : 0));
     $('kurzHeute').textContent = jetzt ? ARTEN[jetzt.art] + ' bis ' + lang(jetzt.bis) : 'Heute kein Urlaub';
     $('kurzNaechster').textContent = naechster ? 'Nächster: ' + spanne(naechster.von, naechster.bis) : 'Kein weiterer Urlaub eingetragen';
+    $('miniHeute').textContent = jetzt ? ARTEN[jetzt.art] : 'Kein Urlaub';
+    $('miniDann').textContent = jetzt ? 'bis ' + kurz(jetzt.bis) : naechster ? 'nächster ' + kurz(naechster.von) : 'nichts geplant';
   }
 
   function springe(t) { jahr = +t.slice(0, 4); monat = +t.slice(5, 7) - 1; male(); }
