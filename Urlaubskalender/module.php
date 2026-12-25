@@ -43,7 +43,7 @@ class Urlaubskalender extends IPSModule
             ])
         ], 2);
 
-        $this->SetVisualizationType(1); // eigene HTML-Kachel
+        $this->SetVisualizationType(2); // eigene HTML-Kachel, auch in der großen Ansicht (ab Symcon 9.1)
     }
 
     public function ApplyChanges()
@@ -181,7 +181,7 @@ class Urlaubskalender extends IPSModule
 
     private function Daten(): array
     {
-        return ['heute' => date('Y-m-d'), 'urlaube' => $this->Urlaube()];
+        return ['id' => $this->InstanceID, 'heute' => date('Y-m-d'), 'urlaube' => $this->Urlaube()];
     }
 
     private function Urlaube(): array

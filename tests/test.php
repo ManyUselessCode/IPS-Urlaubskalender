@@ -75,7 +75,7 @@ function eintragen(Urlaubskalender $m, mixed $von, mixed $bis, mixed $art): stri
 
 // Grundzustand
 $m = modul();
-pruefe('HTML-Kachel an', $m->typ, 1);
+pruefe('HTML-Kachel an', $m->typ, 2);
 pruefe('leer: kein Urlaub', [$m->werte['UrlaubHeute'], $m->werte['ArtHeute']], [false, 0]);
 pruefe('Timer bis kurz nach Mitternacht', abs($m->timer['Tageswechsel'] / 1000 - (strtotime('tomorrow') + 1 - time())) <= 1, true);
 
@@ -150,7 +150,7 @@ pruefe('Schalttag', eintragen($m, '2028-02-29', '2028-02-29', 2), '');
 
 // Kachel
 $html = $m->GetVisualizationTile();
-pruefe('Kachel mit Daten', str_contains($html, 'zeige({"heute":"' . date('Y-m-d')), true);
+pruefe('Kachel mit Daten', str_contains($html, 'zeige({"id":12345,"heute":"' . date('Y-m-d')), true);
 try {
     $m->RequestAction('Quatsch', 0);
     pruefe('unbekannter Ident', false, true);

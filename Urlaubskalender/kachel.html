@@ -1,4 +1,6 @@
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="/icons.js"></script>
 <style>
   :root { --zuhause: #2e9e5b; --verreist: #2f7fd1; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -30,13 +32,18 @@
   #knoepfe .k2 { background: var(--verreist); border-color: var(--verreist); color: #fff; }
   #knoepfe .weg { background: #c0392b; border-color: #c0392b; color: #fff; }
   #liste button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; text-align: left; }
-  #liste i { width: 12px; height: 12px; border-radius: 6px; flex: none; }
-  #kurz { display: none; height: 100%; padding: 12px; align-content: center; text-align: center; }
-  #kurz b { display: block; margin-bottom: 4px; }
+  .bild { display: inline-block; flex: none; width: 1.4em; text-align: center; }
+  .bild.a1 { color: var(--zuhause); }
+  .bild.a2 { color: var(--verreist); }
+  #knoepfe .bild { margin-right: 6px; color: inherit; }
+  #kurz { display: none; width: 100%; height: 100%; padding: 12px; align-items: center; justify-content: center; gap: 16px; text-align: left; }
+  #kurz .bild { font-size: 34px; }
+  #kurz b { display: block; margin-bottom: 4px; font-size: 17px; }
+  #kurz span { display: block; }
   /* kleine Kachel: nur die Übersicht, der Kalender kommt in der großen Ansicht */
-  @media (max-height: 300px) { #kalender { display: none; } #kurz { display: grid; } }
+  @media (max-height: 300px) { #kalender { display: none; } #kurz { display: flex; } }
 </style>
-<div id="kurz"><div><b id="kurzHeute"></b><span id="kurzNaechster"></span></div></div>
+<button id="kurz" aria-label="Urlaubskalender öffnen"><span id="kurzBild"></span><span><b id="kurzHeute"></b><span id="kurzNaechster"></span></span></button>
 <div id="kalender">
   <div id="kopf">
     <button id="zurueck" aria-label="Voriger Monat">‹</button>
@@ -50,6 +57,7 @@
 </div>
 <script>
   const ARTEN = { 1: 'Zu Hause', 2: 'Verreist' };
+  const BILDER = { 0: 'suitcase', 1: 'house', 2: 'plane' }; // Font Awesome aus /icons.js, 0 = kein Urlaub
   const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
   const $ = (id) => document.getElementById(id);
   let daten = { heute: '', urlaube: [] };
@@ -74,6 +82,13 @@
     return e;
   }
 
+  // icons.js ersetzt das <i> durch ein <svg>, deshalb steckt es in einer eigenen Hülle
+  function bild(art) {
+    const huelle = neu('span', 'bild a' + art);
+    huelle.append(neu('i', 'fa-light fa-' + BILDER[art]));
+    return huelle;
+  }
+
   function auswahlLeeren() { von = bis = offen = null; sicher = false; fehler = ''; }
 
   function tippe(t) {
@@ -92,6 +107,7 @@
     const k = neu('button', klasse, text);
     k.onclick = tut;
     $('knoepfe').append(k);
+    return k;
   }
 
   function eintragen(art) {
@@ -134,8 +150,8 @@
       if (!bis) {
         knopf('Nur dieser Tag', '', () => { bis = von; male(); });
       } else {
-        knopf('Zu Hause', 'k1', () => eintragen(1));
-        knopf('Verreist', 'k2', () => eintragen(2));
+        knopf('Zu Hause', 'k1', () => eintragen(1)).prepend(bild(1));
+        knopf('Verreist', 'k2', () => eintragen(2)).prepend(bild(2));
       }
       knopf('Abbrechen', '', () => { auswahlLeeren(); male(); });
     } else if (u) {
@@ -152,15 +168,15 @@
 
     const kommend = daten.urlaube.filter((x) => x.bis >= daten.heute);
     $('liste').replaceChildren(...kommend.map((x) => {
-      const zeile = neu('button'), punkt = neu('i');
-      punkt.style.background = x.art === 1 ? 'var(--zuhause)' : 'var(--verreist)';
-      zeile.append(punkt, neu('span', '', spanne(x.von, x.bis) + ', ' + ARTEN[x.art]));
+      const zeile = neu('button');
+      zeile.append(bild(x.art), neu('span', '', spanne(x.von, x.bis) + ', ' + ARTEN[x.art]));
       zeile.onclick = () => { auswahlLeeren(); offen = x.id; springe(x.von); };
       return zeile;
     }));
 
     const jetzt = am(daten.heute), naechster = kommend.find((x) => x.von > daten.heute);
-    $('kurzHeute').textContent = jetzt ? 'Urlaub bis ' + lang(jetzt.bis) + ' (' + ARTEN[jetzt.art] + ')' : 'Heute kein Urlaub';
+    $('kurzBild').replaceChildren(bild(jetzt ? jetzt.art : 0));
+    $('kurzHeute').textContent = jetzt ? ARTEN[jetzt.art] + ' bis ' + lang(jetzt.bis) : 'Heute kein Urlaub';
     $('kurzNaechster').textContent = naechster ? 'Nächster: ' + spanne(naechster.von, naechster.bis) : 'Kein weiterer Urlaub eingetragen';
   }
 
@@ -176,6 +192,7 @@
   // Nachrichten des Moduls (UpdateVisualizationValue)
   function handleMessage(nachricht) { zeige(JSON.parse(nachricht)); }
 
+  $('kurz').onclick = () => openObject(daten.id); // große Ansicht mit dem Kalender
   $('zurueck').onclick = () => blaettere(-1);
   $('vor').onclick = () => blaettere(1);
   $('monat').onclick = () => springe(daten.heute);
