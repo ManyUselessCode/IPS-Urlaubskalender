@@ -28,6 +28,10 @@ function IPS_SemaphoreEnter(string $n, int $ms): bool
 }
 function IPS_SemaphoreLeave(string $n): bool { $GLOBALS['gehalten']--; return true; }
 
+$links = [];
+function IPS_GetLinkList(): array { return array_keys($GLOBALS['links']); }
+function IPS_GetLink(int $id): array { return ['TargetID' => $GLOBALS['links'][$id]]; }
+
 class IPSModule
 {
     public int $InstanceID = 12345;
@@ -149,6 +153,9 @@ pruefe('Neujahr', $m->Art(mktime(0, 0, 0, 1, 1, 2028)), 1);
 pruefe('Schalttag', eintragen($m, '2028-02-29', '2028-02-29', 2), '');
 
 // Kachel
+$links = [111 => 999, 222 => 12345];
+pruefe('öffnet über den Link', str_contains($m->GetVisualizationTile(), 'zeige({"id":222,'), true);
+$links = [];
 $html = $m->GetVisualizationTile();
 pruefe('Kachel mit Daten', str_contains($html, 'zeige({"id":12345,"heute":"' . date('Y-m-d')), true);
 try {

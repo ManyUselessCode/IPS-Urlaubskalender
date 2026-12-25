@@ -181,7 +181,21 @@ class Urlaubskalender extends IPSModule
 
     private function Daten(): array
     {
-        return ['id' => $this->InstanceID, 'heute' => date('Y-m-d'), 'urlaube' => $this->Urlaube()];
+        return ['id' => $this->Anzeige(), 'heute' => date('Y-m-d'), 'urlaube' => $this->Urlaube()];
+    }
+
+    /**
+     * Objekt, das die Kachel groß öffnet: der Link auf diese Instanz, falls es einen gibt.
+     * Die gewählte Darstellung hängt am Link, die Instanz selbst zeigt sonst nur ihre Werte.
+     */
+    private function Anzeige(): int
+    {
+        foreach (IPS_GetLinkList() as $link) {
+            if (IPS_GetLink($link)['TargetID'] == $this->InstanceID) {
+                return $link;
+            }
+        }
+        return $this->InstanceID;
     }
 
     private function Urlaube(): array
