@@ -152,6 +152,41 @@ pruefe('Silvester', $m->Art(mktime(23, 59, 59, 12, 31, 2027)), 1);
 pruefe('Neujahr', $m->Art(mktime(0, 0, 0, 1, 1, 2028)), 1);
 pruefe('Schalttag', eintragen($m, '2028-02-29', '2028-02-29', 2), '');
 
+// Grund und Vorrang
+$m->attribute['Urlaube'] = '[{"id":"alt","von":"2027-03-01","bis":"2027-03-02","art":2}]'; // ohne Grund, aus Version 1.1
+$karfreitag = ['von' => '2027-03-26', 'bis' => '2027-03-26', 'art' => 1, 'grund' => 'Feiertag: Karfreitag'];
+$tu = function (string $ident, array $daten) use ($m): string {
+    $m->RequestAction($ident, json_encode($daten));
+    return end($m->kachel)['fehler'];
+};
+$liste = fn (): array => json_decode($m->attribute['Urlaube'], true);
+$mittag = fn (string $tag): int => strtotime($tag . ' 12:00');
+pruefe('alter Eintrag zählt', $m->Art($mittag('2027-03-01')), 2);
+pruefe('Feiertag', $tu('Eintragen', $karfreitag), '');
+pruefe('Grund gespeichert', $liste()[1]['grund'], 'Feiertag: Karfreitag');
+pruefe('Feiertag nicht doppelt', $tu('Eintragen', $karfreitag) !== '', true);
+pruefe('Grund zu lang', $tu('Eintragen', ['von' => '2027-06-01', 'bis' => '2027-06-01', 'grund' => str_repeat('x', 61), 'art' => 1]) !== '', true);
+pruefe('Grund kein Text', $tu('Eintragen', ['von' => '2027-06-01', 'bis' => '2027-06-01', 'grund' => [1], 'art' => 1]) !== '', true);
+pruefe('Urlaub über Feiertag', $tu('Eintragen', ['von' => '2027-03-20', 'bis' => '2027-04-02', 'art' => 2]), '');
+pruefe('Urlaub hat Vorrang', $m->Art($mittag('2027-03-26')), 2);
+$ostern = array_values(array_filter($liste(), fn ($u) => $u['von'] === '2027-03-20'))[0]['id'];
+
+// Bearbeiten
+pruefe('Art ändern', $tu('Bearbeiten', ['id' => $ostern, 'von' => '2027-03-20', 'bis' => '2027-04-02', 'art' => 1]), '');
+pruefe('Art geändert', $m->Art($mittag('2027-03-20')), 1);
+pruefe('Tage ändern', $tu('Bearbeiten', ['id' => $ostern, 'von' => '2027-02-10', 'bis' => '2027-02-12', 'art' => 2]), '');
+pruefe('neue Tage, sortiert, gleiche id', [$liste()[0]['id'], $liste()[0]['von'], count($liste())], [$ostern, '2027-02-10', 3]);
+pruefe('Feiertag gilt wieder', $m->Art($mittag('2027-03-26')), 1);
+$vorher = $m->attribute['Urlaube'];
+pruefe('Bearbeiten auf belegte Tage', str_starts_with($tu('Bearbeiten', ['id' => $ostern, 'von' => '2027-02-10', 'bis' => '2027-03-01', 'art' => 2]), 'Da ist schon Urlaub'), true);
+pruefe('Bearbeiten unbekannt', $tu('Bearbeiten', ['id' => 'x', 'von' => '2027-07-01', 'bis' => '2027-07-02', 'art' => 2]) !== '', true);
+pruefe('Bearbeiten ohne id', $tu('Bearbeiten', ['von' => '2027-07-01', 'bis' => '2027-07-02', 'art' => 2]) !== '', true);
+pruefe('Bearbeiten ungültig', $tu('Bearbeiten', ['id' => $ostern, 'von' => '2027-07-03', 'bis' => '2027-07-02', 'art' => 2]) !== '', true);
+pruefe('Fehler ändern nichts', $m->attribute['Urlaube'], $vorher);
+$feiertag = array_values(array_filter($liste(), fn ($u) => ($u['grund'] ?? '') !== ''))[0]['id'];
+pruefe('Feiertag bearbeiten', $tu('Bearbeiten', ['id' => $feiertag, 'von' => '2027-03-26', 'bis' => '2027-03-26', 'art' => 2, 'grund' => 'anders']), '');
+pruefe('Grund bleibt', array_column($liste(), 'grund', 'id')[$feiertag], 'Feiertag: Karfreitag');
+
 // Kachel
 $links = [111 => 999, 222 => 12345];
 pruefe('öffnet über den Link', str_contains($m->GetVisualizationTile(), 'zeige({"id":222,'), true);

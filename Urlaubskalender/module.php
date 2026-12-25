@@ -15,13 +15,15 @@ class Urlaubskalender extends IPSModule
     public const ART_VERREIST = 2;
 
     private const MAX_TAGE = 366; // längster Urlaub, fängt Tippfehler beim Jahr ab
+    private const MAX_GRUND = 60;
     private const SPERRE_MS = 5000;
 
     public function Create()
     {
         parent::Create();
 
-        // Liste von {id, von, bis, art}, Tage als JJJJ-MM-TT, nach "von" sortiert
+        // Liste von {id, von, bis, art, grund}, Tage als JJJJ-MM-TT, nach "von" sortiert.
+        // Einträge mit Grund sind Feiertage: Ein Urlaub ohne Grund darf darüber liegen und hat Vorrang.
         $this->RegisterAttributeString('Urlaube', '[]');
 
         $this->RegisterTimer('Tageswechsel', 0, 'IPS_RequestAction($_IPS[\'TARGET\'], \'Tageswechsel\', 0);');
@@ -70,11 +72,16 @@ class Urlaubskalender extends IPSModule
                 $this->HeuteSetzen();
                 $this->KachelAktualisieren();
                 return;
-            case 'Eintragen': // aus der Kachel: {"von":"2026-12-27","bis":"2027-01-02","art":1}
+            case 'Eintragen': // {"von":"2026-12-27","bis":"2027-01-02","art":1}, für Feiertage dazu "grund"
+            case 'Bearbeiten': // aus der Kachel: wie Eintragen, dazu "id"
             case 'Loeschen':  // aus der Kachel: {"id":"…"}
                 $daten = json_decode((string) $Value, true);
                 $daten = is_array($daten) ? $daten : [];
-                $fehler = $Ident == 'Eintragen' ? $this->Eintragen($daten) : $this->Entfernen($daten);
+                $fehler = match ($Ident) {
+                    'Eintragen'  => $this->Eintragen($daten),
+                    'Bearbeiten' => $this->Bearbeiten($daten),
+                    'Loeschen'   => $this->Entfernen($daten)
+                };
                 if ($fehler == '') {
                     $this->HeuteSetzen();
                 }
@@ -97,12 +104,16 @@ class Urlaubskalender extends IPSModule
     public function Art(int $Zeitpunkt): int
     {
         $tag = date('Y-m-d', $Zeitpunkt > 0 ? $Zeitpunkt : time());
+        $art = self::ART_KEIN;
         foreach ($this->Urlaube() as $urlaub) {
             if ($urlaub['von'] <= $tag && $tag <= $urlaub['bis']) {
-                return $urlaub['art'];
+                if ($this->Grund($urlaub) == '') {
+                    return $urlaub['art'];
+                }
+                $art = $urlaub['art'];
             }
         }
-        return self::ART_KEIN;
+        return $art;
     }
 
     private function HeuteSetzen(): void
@@ -119,6 +130,23 @@ class Urlaubskalender extends IPSModule
 
     private function Eintragen(array $daten): string
     {
+        $grund = $daten['grund'] ?? '';
+        if (!is_string($grund) || mb_strlen($grund) > self::MAX_GRUND) {
+            return 'Die Angaben sind ungültig.';
+        }
+        return $this->Speichern($daten, null, trim($grund));
+    }
+
+    /** Ändert Tage und Art eines Eintrags, der Grund bleibt. */
+    private function Bearbeiten(array $daten): string
+    {
+        $id = $daten['id'] ?? null;
+        return is_string($id) ? $this->Speichern($daten, $id, '') : 'Die Angaben sind ungültig.';
+    }
+
+    /** Legt einen Eintrag an ($id null) oder ersetzt den mit dieser id. */
+    private function Speichern(array $daten, ?string $id, string $grund): string
+    {
         $von = $daten['von'] ?? null;
         $bis = $daten['bis'] ?? null;
         $art = $daten['art'] ?? null;
@@ -131,13 +159,21 @@ class Urlaubskalender extends IPSModule
         if ((new DateTime($von))->diff(new DateTime($bis))->days >= self::MAX_TAGE) {
             return 'Ein Urlaub darf höchstens ein Jahr dauern.';
         }
-        return $this->Aendern(function (array $liste) use ($von, $bis, $art) {
+        return $this->Aendern(function (array $liste) use ($von, $bis, $art, $id, $grund) {
+            if ($id !== null) {
+                $stelle = array_search($id, array_column($liste, 'id'), true);
+                if ($stelle === false) {
+                    return 'Diesen Urlaub gibt es nicht mehr.';
+                }
+                $grund = $this->Grund($liste[$stelle]);
+                array_splice($liste, $stelle, 1);
+            }
             foreach ($liste as $urlaub) {
-                if ($von <= $urlaub['bis'] && $urlaub['von'] <= $bis) {
+                if ($von <= $urlaub['bis'] && $urlaub['von'] <= $bis && ($this->Grund($urlaub) == '') == ($grund == '')) {
                     return 'Da ist schon Urlaub eingetragen: ' . $this->Spanne($urlaub) . '.';
                 }
             }
-            $liste[] = ['id' => bin2hex(random_bytes(6)), 'von' => $von, 'bis' => $bis, 'art' => $art];
+            $liste[] = ['id' => $id ?? bin2hex(random_bytes(6)), 'von' => $von, 'bis' => $bis, 'art' => $art, 'grund' => $grund];
             usort($liste, fn ($a, $b) => strcmp($a['von'], $b['von']));
             return $liste;
         });
@@ -201,6 +237,11 @@ class Urlaubskalender extends IPSModule
     private function Urlaube(): array
     {
         return json_decode($this->ReadAttributeString('Urlaube'), true) ?: [];
+    }
+
+    private function Grund(array $urlaub): string
+    {
+        return $urlaub['grund'] ?? ''; // Einträge aus Version 1.1 haben keinen Grund
     }
 
     private function IstTag(mixed $tag): bool

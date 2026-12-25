@@ -75,6 +75,7 @@
   let jahr = 0, monat = 0;     // angezeigter Monat, Monat 0 bis 11
   let von = null, bis = null;  // laufende Auswahl
   let offen = null;            // angetippter Urlaub (id)
+  let bearbeitet = null;       // Urlaub (id), dessen Tage gerade neu gewählt werden
   let sicher = false;          // Löschen einmal angetippt
   let fehler = '';
 
@@ -85,7 +86,12 @@
   const kurz = (t) => t.slice(8) + '.' + t.slice(5, 7) + '.';
   const spanne = (a, b) => a === b ? lang(a) : lang(a) + ' bis ' + lang(b);
   const dauer = (a, b) => { const n = Math.round((alsDatum(b) - alsDatum(a)) / 864e5) + 1; return n + (n === 1 ? ' Tag' : ' Tage'); };
-  const am = (t) => daten.urlaube.find((u) => u.von <= t && t <= u.bis);
+  // Urlaub an einem Tag, ein eigener geht vor einem Feiertag (mit Grund). ohne: id, die nicht zählt
+  const am = (t, ohne) => {
+    const treffer = daten.urlaube.filter((u) => u.von <= t && t <= u.bis && u.id !== ohne);
+    return treffer.find((u) => !u.grund) || treffer[0];
+  };
+  const mitGrund = (u) => ARTEN[u.art] + (u.grund ? ' (' + u.grund + ')' : '');
 
   function neu(tag, klasse, text) {
     const e = document.createElement(tag);
@@ -101,12 +107,14 @@
     return huelle;
   }
 
-  function auswahlLeeren() { von = bis = offen = null; sicher = false; fehler = ''; }
+  function auswahlLeeren() { von = bis = offen = bearbeitet = null; sicher = false; fehler = ''; }
 
   function tippe(t) {
     fehler = ''; sicher = false;
     if (von && !bis) {
       if (t < von) { bis = von; von = t; } else { bis = t; }
+    } else if (bearbeitet) {
+      von = t; bis = null;
     } else if (am(t)) {
       auswahlLeeren(); offen = am(t).id;
     } else {
@@ -123,9 +131,10 @@
   }
 
   function eintragen(art) {
-    const wert = JSON.stringify({ von: von, bis: bis || von, art: art });
+    const wert = JSON.stringify({ von: von, bis: bis || von, art: art, id: bearbeitet || undefined });
+    const was = bearbeitet ? 'Bearbeiten' : 'Eintragen';
     auswahlLeeren(); male();
-    requestAction('Eintragen', wert);
+    requestAction(was, wert);
   }
 
   function male() {
@@ -137,7 +146,7 @@
     $('tage').replaceChildren();
     for (let i = 0; i < felder; i++) {
       const d = new Date(start); d.setUTCDate(d.getUTCDate() + i);
-      const t = alsText(d), u = am(t), gewaehlt = von && t >= von && t <= (bis || von);
+      const t = alsText(d), u = am(t, bearbeitet), gewaehlt = von && t >= von && t <= (bis || von);
       const k = neu('button', 'tag', String(d.getUTCDate()));
       if (d.getUTCMonth() !== monat) k.classList.add('fremd');
       if (i % 7 > 4) k.classList.add('we');
@@ -147,7 +156,7 @@
         if (t === (gewaehlt ? von : u.von) || i % 7 === 0) k.classList.add('erst');
         if (t === (gewaehlt ? bis || von : u.bis) || i % 7 === 6) k.classList.add('letzt');
       }
-      k.setAttribute('aria-label', lang(t) + (u ? ', ' + ARTEN[u.art] : ''));
+      k.setAttribute('aria-label', lang(t) + (u ? ', ' + mitGrund(u) : ''));
       k.onclick = () => tippe(t);
       $('tage').append(k);
     }
@@ -159,6 +168,7 @@
       $('text').textContent = fehler;
     } else if (von) {
       $('text').textContent = bis ? spanne(von, bis) + ' (' + dauer(von, bis) + ')' : lang(von) + ' – letzten Tag antippen';
+      if (bearbeitet && bis) $('text').textContent += ' – Art wählen, für andere Tage den neuen ersten Tag antippen';
       if (!bis) {
         knopf('Nur dieser Tag', '', () => { bis = von; male(); });
       } else {
@@ -167,7 +177,8 @@
       }
       knopf('Abbrechen', '', () => { auswahlLeeren(); male(); });
     } else if (u) {
-      $('text').textContent = ARTEN[u.art] + ': ' + spanne(u.von, u.bis) + ' (' + dauer(u.von, u.bis) + ')';
+      $('text').textContent = mitGrund(u) + ': ' + spanne(u.von, u.bis) + ' (' + dauer(u.von, u.bis) + ')';
+      knopf('Bearbeiten', '', () => { const x = u; auswahlLeeren(); bearbeitet = x.id; von = x.von; bis = x.bis; springe(x.von); });
       knopf(sicher ? 'Wirklich löschen' : 'Löschen', sicher ? 'weg' : '', () => {
         if (!sicher) { sicher = true; male(); return; }
         const id = u.id; auswahlLeeren(); male();
@@ -181,12 +192,12 @@
     const kommend = daten.urlaube.filter((x) => x.bis >= daten.heute);
     $('liste').replaceChildren(...kommend.map((x) => {
       const zeile = neu('button');
-      zeile.append(bild(x.art), neu('span', '', spanne(x.von, x.bis) + ', ' + ARTEN[x.art]));
+      zeile.append(bild(x.art), neu('span', '', spanne(x.von, x.bis) + ', ' + mitGrund(x)));
       zeile.onclick = () => { auswahlLeeren(); offen = x.id; springe(x.von); };
       return zeile;
     }));
 
-    const jetzt = am(daten.heute), naechster = kommend.find((x) => x.von > daten.heute);
+    const jetzt = am(daten.heute), naechster = kommend.find((x) => x.von > daten.heute && am(x.von) === x);
     $('kurzBild').replaceChildren(bild(jetzt ? jetzt.art : 0));
     $('kurzHeute').textContent = jetzt ? ARTEN[jetzt.art] + ' bis ' + lang(jetzt.bis) : 'Heute kein Urlaub';
     $('kurzNaechster').textContent = naechster ? 'Nächster: ' + spanne(naechster.von, naechster.bis) : 'Kein weiterer Urlaub eingetragen';
