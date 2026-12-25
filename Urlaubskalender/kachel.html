@@ -101,11 +101,14 @@
   }
 
   // icons.js ersetzt das <i> durch ein <svg>, deshalb steckt es in einer eigenen Hülle
-  function bild(art) {
+  function bild(art, name) {
     const huelle = neu('span', 'bild a' + art);
-    huelle.append(neu('i', 'fa-light fa-' + BILDER[art]));
+    huelle.append(neu('i', 'fa-light fa-' + (name || BILDER[art])));
     return huelle;
   }
+
+  // Feiertage (mit Grund) bekommen einen Stern in der Farbe ihrer Art
+  const bildZu = (u) => bild(u.art, u.grund && 'star');
 
   function auswahlLeeren() { von = bis = offen = bearbeitet = null; sicher = false; fehler = ''; }
 
@@ -192,17 +195,18 @@
     const kommend = daten.urlaube.filter((x) => x.bis >= daten.heute);
     $('liste').replaceChildren(...kommend.map((x) => {
       const zeile = neu('button');
-      zeile.append(bild(x.art), neu('span', '', spanne(x.von, x.bis) + ', ' + mitGrund(x)));
+      zeile.append(bildZu(x), neu('span', '', spanne(x.von, x.bis) + ', ' + mitGrund(x)));
       zeile.onclick = () => { auswahlLeeren(); offen = x.id; springe(x.von); };
       return zeile;
     }));
 
     const jetzt = am(daten.heute), naechster = kommend.find((x) => x.von > daten.heute && am(x.von) === x);
-    $('kurzBild').replaceChildren(bild(jetzt ? jetzt.art : 0));
-    $('kurzHeute').textContent = jetzt ? ARTEN[jetzt.art] + ' bis ' + lang(jetzt.bis) : 'Heute kein Urlaub';
+    $('kurzBild').replaceChildren(jetzt ? bildZu(jetzt) : bild(0));
+    const feiertag = jetzt && jetzt.grund && jetzt.grund.replace(/^Feiertag: /, '');
+    $('kurzHeute').textContent = feiertag ? 'Feiertag: ' + feiertag : jetzt ? ARTEN[jetzt.art] + ' bis ' + lang(jetzt.bis) : 'Heute kein Urlaub';
     $('kurzNaechster').textContent = naechster ? 'Nächster: ' + spanne(naechster.von, naechster.bis) : 'Kein weiterer Urlaub eingetragen';
-    $('miniHeute').textContent = jetzt ? ARTEN[jetzt.art] : 'Kein Urlaub';
-    $('miniDann').textContent = jetzt ? 'bis ' + kurz(jetzt.bis) : naechster ? 'nächster ' + kurz(naechster.von) : 'nichts geplant';
+    $('miniHeute').textContent = feiertag ? feiertag : jetzt ? ARTEN[jetzt.art] : 'Kein Urlaub';
+    $('miniDann').textContent = feiertag ? 'Feiertag' : jetzt ? 'bis ' + kurz(jetzt.bis) : naechster ? 'nächster ' + kurz(naechster.von) : 'nichts geplant';
   }
 
   function springe(t) { jahr = +t.slice(0, 4); monat = +t.slice(5, 7) - 1; male(); }
